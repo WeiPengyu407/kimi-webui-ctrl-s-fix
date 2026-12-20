@@ -1,24 +1,33 @@
-# Kimi Code Web UI — Ctrl+S 冲突修复脚本
+# Kimi Code Web 的 Ctrl+S
 
-一个 Violentmonkey/Tampermonkey 用户脚本，解决 [Kimi Code](https://www.kimi.com/code) Web UI 中 **Ctrl+S（steer/插嘴）与浏览器"保存页面"快捷键冲突**的问题。
+**装过 1.0 的话，先停用它，刷新页面再试。** 实测 Kimi Code Web 2.10.1 自带的 Ctrl+S 就能在任务运行时插入消息。原生快捷键正常的话，无需安装脚本。
 
-## 问题
+## 第一版为什么没用
 
-Kimi Code Web UI 把 steer（向正在运行的会话插入消息）绑定在 `Ctrl+S` 上。当页面没有拦截该按键的默认行为时，按下 `Ctrl+S` 会弹出浏览器的"保存页面"对话框，steer 功能同时失效。
+1.0 在捕获阶段调用 `preventDefault()`，以为只要事件继续传播，Kimi 就能处理。实际按键确实到了编辑器，但 ProseMirror 会跳过已经取消的事件。结果是浏览器不再保存网页，输入框里的消息也没发出去。
 
-## 原理
+1.1.0 把监听移到 `window` 的冒泡阶段。主对话编辑器先处理按键，页面还没取消时，脚本才阻止浏览器保存网页。它不会模拟回车、点发送按钮或自行提交消息。没有原生插话功能的 Web 版本也不会因此获得这个功能。
 
-脚本在**捕获阶段**监听 `keydown`，仅对 `Ctrl+S` 调用 `preventDefault()`：
+## 什么时候用
 
-- 浏览器默认的"保存页面"行为被拦截 ✅
-- 事件本身继续传播，Web UI 自己的 steer 处理器照常收到按键 ✅
+如果在主对话输入框里按 Ctrl+S 或 Cmd+S 仍弹出「保存网页」，可以用 Violentmonkey 或 Tampermonkey [安装或更新脚本](https://raw.githubusercontent.com/WeiPengyu407/kimi-webui-ctrl-s-fix/main/kimi-webui-ctrl-s-fix.user.js)。确认只启用一份 1.1.0，刷新已打开的 Kimi 标签页。仍在运行的 1.0 会抢先取消按键。
 
-脚本只作用于 `http://127.0.0.1:58627/*`（Kimi Code Web UI 的本地源），不影响其他网站的 Ctrl+S 行为。
+脚本匹配本机 HTTP 地址 `127.0.0.1` 和 `localhost`，端口可变。只有符合 Kimi 主对话编辑器结构的输入区域才会触发兜底，其他位置保留原有快捷键。页面结构变化后，兜底可能失效。
 
-## 安装
+## 怎么验收
 
-1. 安装用户脚本管理器：[Violentmonkey](https://violentmonkey.github.io/) 或 Tampermonkey
-2. 点击安装：[kimi-webui-ctrl-s-fix.user.js](https://github.com/WeiPengyu407/kimi-webui-ctrl-s-fix/raw/main/kimi-webui-ctrl-s-fix.user.js)
+在 Kimi Code Web 2.10.1 的主对话里启动一个任务，等回复开始生成。在输入框写一条新消息，按 Ctrl+S。检查原回复结束前新消息有没有送到模型端。若已有排队消息，Kimi 优先插入队首消息，当前草稿应保留。
+
+在 Chromium 中用 Playwright 加载脚本，连接真实的 `kimi web` 和本地模拟的流式模型服务。原请求保持未结束，统计后续请求里出现测试消息的次数。
+
+| 条件 | 插话送达次数 | 输入框 |
+| --- | ---: | --- |
+| 1.0 | 0 | 留下原消息 |
+| 停用脚本 | 1 | 清空 |
+| 1.1.0 | 1 | 清空 |
+| 1.1.0，已有排队消息 | 1 | 保留新草稿 |
+
+测试直接注入脚本正文，未验证具体浏览器扩展的安装和更新流程。另可在浏览器打开 [tests/keyboard.html](tests/keyboard.html) 做事件顺序和按键范围检查。
 
 ## 许可
 

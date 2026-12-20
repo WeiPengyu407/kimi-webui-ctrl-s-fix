@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Kimi Ctrl+S regression test</title>
+<script src="../kimi-webui-ctrl-s-fix.user.js"></script>
+<div id="app">
+  <div class="chat-main">
+    <div class="composer-card">
+      <div class="ProseMirror" contenteditable="true"><p>Draft</p></div>
+    </div>
+  </div>
+</div>
+<input id="search">
+<pre id="result"></pre>
+<script>
+  const editor = document.querySelector('.ProseMirror');
+  const draft = editor.querySelector('p');
+  const result = document.querySelector('#result');
+  let steers = 0;
+  function nativeShortcut(event) {
+    // ProseMirror ignores keydown when defaultPrevented is already true.
+    if (event.defaultPrevented) return;
+    steers++;
+    event.preventDefault();
+  }
+  function press(target, options = {}) {
+    return !target.dispatchEvent(new KeyboardEvent('keydown', {
+      bubbles: true, cancelable: true, key: 's', ctrlKey: true, ...options,
+    }));
+  }
+  function check(ok, name) {
+    result.textContent += (ok ? 'PASS ' : 'FAIL ') + name + '\n';
+    if (!ok) throw new Error(name);
+  }
+
+  editor.addEventListener('keydown', nativeShortcut);
+  check(press(draft) && steers === 1, 'native shortcut runs once and cancels Save');
+  editor.removeEventListener('keydown', nativeShortcut);
+  check(press(draft), 'fallback cancels Save when the editor does not');
+  check(press(editor, { ctrlKey: false, metaKey: true }), 'Cmd+S');
+  for (const options of [
+    { key: 'a' }, { ctrlKey: false }, { altKey: true }, { shiftKey: true },
+    { isComposing: true }, { metaKey: true },
+  ]) {
+    check(!press(editor, options), 'ignore ' + JSON.stringify(options));
+  }
+  check(!press(document.querySelector('#search')), 'ignore other inputs');
+  document.querySelector('.chat-main').className = 'unrelated';
+  check(!press(editor), 'ignore unrelated ProseMirror editors');
+</script>
